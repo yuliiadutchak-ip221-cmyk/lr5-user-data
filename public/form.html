@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <title>Форма</title>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 24px; background: #f6f7fb; }
+    form { max-width: 420px; margin: 0 auto; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+    input, textarea, button { width: 100%; padding: 10px; margin: 6px 0; border-radius: 6px; border: 1px solid #d4d7dd; font-size: 15px; }
+    button { cursor: pointer; background: #0d6efd; color: #fff; border: none; transition: background .2s ease; }
+    button:hover { background: #0b5ed7; }
+    .error { color: #b3261e; font-size: 14px; margin: 4px 0; }
+  </style>
+</head>
+<body>
+  <form id="dataForm" novalidate>
+    <h2>Передайте дані</h2>
+    <input type="text" name="name" placeholder="Ім'я" minlength="2" required>
+    <input type="email" name="email" placeholder="Email" required>
+    <input type="number" name="age" placeholder="Вік" min="1" required>
+    <textarea name="comment" placeholder="Коментар" minlength="5" required></textarea>
+    <div id="errors" class="error"></div>
+    <button type="submit">Відправити</button>
+  </form>
+
+<script>
+const form = document.getElementById('dataForm');
+const errorsBox = document.getElementById('errors');
+
+// Лояльна перевірка, щоб уникнути хибних відмов
+const EMAIL_REGEX = /.+@.+\..+/;
+
+function readFormData(target) {
+  return Object.fromEntries(new FormData(target).entries());
+}
+
+function showErrors(messages) {
+  errorsBox.textContent = messages.join(' ');
+}
+
+function validateForm(data) {
+  const messages = [];
+
+  if (!data.name || data.name.trim().length < 2) messages.push('Ім\'я занадто коротке.');
+  if (!EMAIL_REGEX.test((data.email || '').trim())) messages.push('Невалідний email.');
+  const age = parseInt(data.age, 10);
+  if (Number.isNaN(age) || age < 1) messages.push('Вік має бути більше або рівним 1.');
+  if (!data.comment || data.comment.trim().length < 5) messages.push('Коментар занадто короткий.');
+
+  return messages;
+}
+
+function openPreviewWindow(data) {
+  const win = window.open('', 'UserDataPreview', 'width=400,height=400');
+  const content = `
+    <h2>Введені дані</h2>
+    <p><strong>Ім'я:</strong> ${data.name}</p>
+    <p><strong>Email:</strong> ${data.email}</p>
+    <p><strong>Вік:</strong> ${data.age}</p>
+    <p><strong>Коментар:</strong> ${data.comment}</p>
+  `;
+  win.document.body.innerHTML = content;
+}
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  errorsBox.textContent = '';
+
+  const data = readFormData(e.target);
+  const validationErrors = validateForm(data);
+
+  if (validationErrors.length) {
+    showErrors(validationErrors);
+    return;
+  }
+
+  localStorage.setItem('user', JSON.stringify(data));
+
+  try {
+    const res = await fetch('/api/submit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+
+    const result = await res.json();
+    if (!res.ok) {
+      showErrors(result.errors || [result.message] || ['Сталася помилка']);
+      return;
+    }
+
+    openPreviewWindow(data);
+    alert(result.message);
+  } catch (err) {
+    showErrors(['Не вдалося надіслати дані: ' + err.message]);
+  }
+});
+
+window.addEventListener('DOMContentLoaded', () => {
+  const saved = localStorage.getItem('user');
+  if (!saved) return;
+  try {
+    const user = JSON.parse(saved);
+    Object.entries(user).forEach(([key, value]) => {
+      if (form.elements[key]) form.elements[key].value = value;
+    });
+  } catch (err) {
+    console.warn('Не вдалося завантажити дані із localStorage', err);
+  }
+});
+</script>
+</body>
+</html>
